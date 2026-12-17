@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+httpx
+python-dotenv
+pydantic
+pydantic-settings
+langchain
+langchain-openai
+langgraph
+openai
+PyJWT
+python-multipart
+psycopg[binary]

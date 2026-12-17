@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>HRMS Leave Agent Test</title>
+  <style>
+    body { font-family: sans-serif; max-width: 760px; margin: 24px auto; }
+    label { display: block; margin-top: 12px; font-weight: 600; }
+    input, textarea { width: 100%; padding: 8px; margin-top: 4px; }
+    button { margin-top: 12px; margin-right: 8px; padding: 8px 14px; }
+    pre { background: #f4f4f4; padding: 12px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Leave Agent Test</h1>
+  <p>Employee token only. This page is not the HRMS app.</p>
+
+  <label>Access token</label>
+  <input id="token" type="password" placeholder="Paste access_token" />
+
+  <label>Session id</label>
+  <input id="sessionId" value="S4" />
+
+  <label>Message</label>
+  <textarea id="message" rows="3">Show my leaves</textarea>
+
+  <button id="sendText">Send text</button>
+  <button id="record">Record voice</button>
+  <button id="stop" disabled>Stop and send</button>
+
+  <h2>Heard text</h2>
+  <pre id="heard"></pre>
+  <h2>Reply</h2>
+  <pre id="reply"></pre>
+
+  <script>
+    const tokenEl = document.getElementById("token");
+    const sessionEl = document.getElementById("sessionId");
+    const messageEl = document.getElementById("message");
+    const heardEl = document.getElementById("heard");
+    const replyEl = document.getElementById("reply");
+    const recordBtn = document.getElementById("record");
+    const stopBtn = document.getElementById("stop");
+    let recorder;
+    let chunks = [];
+
+    function authHeader() {
+      const token = tokenEl.value.trim();
+      if (!token) throw new Error("Paste the access token first");
+      return { Authorization: "Bearer " + token };
+    }
+
+    document.getElementById("sendText").onclick = async () => {
+      replyEl.textContent = "Waiting...";
+      heardEl.textContent = "";
+      try {
+        const response = await fetch("/agent/chat", {
+          method: "POST",
+          headers: { ...authHeader(), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_id: sessionEl.value.trim(),
+            message: messageEl.value.trim(),
+          }),
+        });
+        const data = await response.json();
+        replyEl.textContent = data.reply || JSON.stringify(data, null, 2);
+      } catch (error) {
+        replyEl.textContent = error.message;
+      }
+    };
+
+    recordBtn.onclick = async () => {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (event) => chunks.push(event.data);
+      recorder.onstop = sendAudio;
+      recorder.start();
+      recordBtn.disabled = true;
+      stopBtn.disabled = false;
+    };
+
+    stopBtn.onclick = () => {
+      recorder.stop();
+      recorder.stream.getTracks().forEach((track) => track.stop());
+      recordBtn.disabled = false;
+      stopBtn.disabled = true;
+    };
+
+    async function sendAudio() {
+      replyEl.textContent = "Waiting...";
+      const blob = new Blob(chunks, { type: "audio/webm" });
+      const form = new FormData();
+      form.append("session_id", sessionEl.value.trim());
+      form.append("file", blob, "speech.webm");
+      try {
+        const response = await fetch("/agent/stt", {
+          method: "POST",
+          headers: authHeader(),
+          body: form,
+        });
+        const data = await response.json();
+        heardEl.textContent = data.text || "";
+        replyEl.textContent = data.reply || JSON.stringify(data, null, 2);
+      } catch (error) {
+        replyEl.textContent = error.message;
+      }
+    }
+  </script>
+</body>
+</html>
